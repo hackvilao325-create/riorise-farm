@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<meta name="theme-color" content="#0b1220"><title>Rio Rise • Assistente de Farm</title>
+<style>
+:root{--bg:#0b1220;--card:#131c2e;--card2:#1a2540;--tx:#e8eefc;--mut:#8b9bbd;--ac:#22d3a0;--ac2:#3b82f6;--wr:#f59e0b;--rd:#ef4444}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--tx);font-family:system-ui,sans-serif;padding-bottom:78px}
+header{padding:16px;background:linear-gradient(135deg,#0f2a4a,#0b1220);border-bottom:1px solid #22304f;position:sticky;top:0;z-index:5}
+header h1{margin:0;font-size:18px}header h1 span{color:var(--ac)}header small{color:var(--mut)}
+main{padding:14px;max-width:720px;margin:auto}
+.card{background:var(--card);border:1px solid #22304f;border-radius:14px;padding:14px;margin-bottom:12px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.stat b{display:block;font-size:20px;color:var(--ac)}.stat span{font-size:12px;color:var(--mut)}
+h2{font-size:16px;margin:4px 0 10px}
+input,select,textarea,button{font:inherit;color:var(--tx);background:var(--card2);border:1px solid #2b3a5e;border-radius:10px;padding:10px;width:100%}
+textarea{min-height:60px}label{font-size:12px;color:var(--mut);display:block;margin:8px 0 3px}
+button{cursor:pointer;background:var(--ac2);border:0;font-weight:600}
+button.g{background:var(--ac);color:#04281e}button.r{background:var(--rd)}button.s{background:var(--card2);border:1px solid #2b3a5e}
+.row{display:flex;gap:8px;align-items:center}.row>*{flex:1}.row .fit{flex:0 0 auto;width:auto}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:#0e1628;border-top:1px solid #22304f;z-index:9}
+nav button{background:none;border-radius:0;font-size:11px;color:var(--mut);padding:10px 2px}nav button.on{color:var(--ac)}
+.tag{display:inline-block;font-size:11px;padding:2px 8px;border-radius:99px;background:var(--card2);color:var(--mut)}
+.ok{color:var(--ac)}.done{opacity:.55}
+.big{font-size:44px;text-align:center;font-weight:700;letter-spacing:2px;margin:10px 0}
+.bar{height:10px;background:var(--card2);border-radius:9px;overflow:hidden}.bar i{display:block;height:100%;background:linear-gradient(90deg,var(--ac2),var(--ac))}
+.hide{display:none}
+</style></head><body>
+<header><h1>RIO <span>RISE</span> • Assistente de Farm</h1><small>Brasil Roleplay — organize, calcule e bata suas metas</small></header>
+<main id="app"></main>
+<nav id="nav"></nav>
+<script>
+const $=s=>document.querySelector(s);
+const R=n=>"R$ "+(Math.round(n)||0).toLocaleString("pt-BR");
+const KEY="riorise_v1";
+/* ATENÇÃO: valores e rotas abaixo são EXEMPLOS. Edite cada farm no app com os dados reais do servidor. */
+const DEF=[
+{id:1,nome:"Fazenda - Plantação e colheita",cat:"Fazenda",rota:"Plantar → Regar → Colher → Vender no ponto de venda",pg:0,min:10,custo:0},
+{id:2,nome:"Fazenda - Tratores",cat:"Fazenda",rota:"Pegar trator → Arar o campo → Devolver trator",pg:0,min:10,custo:0},
+{id:3,nome:"Fazenda - Animais",cat:"Fazenda",rota:"Alimentar → Coletar → Vender produtos",pg:0,min:10,custo:0},
+{id:4,nome:"Mina",cat:"Mina",rota:"Pegar picareta → Minerar → Vender minério",pg:0,min:10,custo:0},
+{id:5,nome:"Entregador",cat:"Entregas",rota:"Pegar encomendas → Entregar nos pontos → Receber",pg:0,min:10,custo:0},
+{id:6,nome:"Caminhoneiro",cat:"Transporte",rota:"Pegar caminhão e carga → Rota até o destino → Entregar",pg:0,min:15,custo:0},
+{id:7,nome:"Bombeiro",cat:"Serviço",rota:"Assumir serviço → Atender chamados → Receber pagamento",pg:0,min:10,custo:0}];
+let S=JSON.parse(localStorage.getItem(KEY)||"null")||{farms:DEF,hist:[],meta:{valor:100000,dia:""},tm:{id:null,ini:0,run:false,acc:0},tab:"home",edit:null,filtro:"todos"};
+const save=()=>localStorage.setItem(KEY,JSON.stringify(S));
+const lph=f=>f.min>0?((f.pg-f.custo)*60/f.min):0;
+const hoje=()=>new Date().toISOString().slice(0,10);
+const totalDia=d=>S.hist.filter(h=>h.data===d).reduce((a,h)=>a+h.valor,0);
+const totalGeral=()=>S.hist.reduce((a,h)=>a+h.valor,0);
+const fmt=s=>{s=Math.floor(s);return[Math.floor(s/3600),Math.floor(s/60)%60,s%60].map(x=>String(x).padStart(2,"0")).join(":")};
+const TABS=[["home","🏠","Painel"],["farms","🌾","Farms"],["calc","🧮","Calc"],["timer","⏱️","Timer"],["meta","🎯","Metas"],["hist","📜","Histórico"]];
+function nav(){ $("#nav").innerHTML=TABS.map(t=>`<button class="${S.tab==t[0]?"on":""}" onclick="go('${t[0]}')">${t[1]}<br>${t[2]}</button>`).join("")}
+function go(t){S.tab=t;S.edit=null;save();render()}
+function render(){nav();$("#app").innerHTML=({home,farms,calc,timer,meta,hist})[S.tab]();}
+function home(){
+ const hj=totalDia(hoje()),m=S.meta.valor||1,p=Math.min(100,hj/m*100);
+ const rank=[...S.farms].sort((a,b)=>lph(b)-lph(a)).slice(0,3);
+ const fav=S.farms.filter(f=>f.fav);
+ return `<div class="grid"><div class="card stat"><b>${R(hj)}</b><span>Ganho hoje</span></div><div class="card stat"><b>${R(totalGeral())}</b><span>Total acumulado</span></div>
+ <div class="card stat"><b>${S.farms.filter(f=>f.feito).length}/${S.farms.length}</b><span>Farms concluídos</span></div><div class="card stat"><b>${S.hist.length}</b><span>Registros</span></div></div>
+ <div class="card"><h2>🎯 Meta diária: ${R(m)}</h2><div class="bar"><i style="width:${p}%"></i></div><small>${p.toFixed(0)}% — faltam ${R(Math.max(0,m-hj))}</small></div>
+ <div class="card"><h2>🏆 Melhores por hora</h2>${rank.map(f=>`<div class="row"><span>${f.nome}</span><b class="ok" style="text-align:right">${R(lph(f))}/h</b></div>`).join("")}</div>
+ <div class="card"><h2>⭐ Favoritos</h2>${fav.length?fav.map(f=>`<div>${f.nome} <span class="tag">${R(lph(f))}/h</span></div>`).join(""):"<small>Nenhum favorito ainda.</small>"}</div>`}
+function farms(){
+ if(S.edit!==null)return editor();
+ const cats=["todos","favoritos","pendentes","concluídos"];
+ let L=S.farms.filter(f=>S.filtro=="todos"||(S.filtro=="favoritos"&&f.fav)||(S.filtro=="pendentes"&&!f.feito)||(S.filtro=="concluídos"&&f.feito));
+ return `<select onchange="S.filtro=this.value;render()">${cats.map(c=>`<option ${S.filtro==c?"selected":""}>${c}</option>`).join("")}</select><br><br>`+
+ L.map(f=>`<div class="card ${f.feito?"done":""}"><div class="row"><b>${f.nome}</b><button class="s fit" onclick="tg(${f.id},'fav')">${f.fav?"⭐":"☆"}</button></div>
+ <span class="tag">${f.cat}</span> <span class="tag">${R(f.pg)}/ciclo</span> <span class="tag">${f.min} min</span> <span class="tag ok">${R(lph(f))}/h</span>
+ <p style="color:var(--mut);margin:8px 0">📍 ${f.rota||"Sem rota"}</p>${f.nota?`<p>📝 ${f.nota}</p>`:""}
+ <div class="row"><button class="g" onclick="reg(${f.id})">+ Registrar ganho</button><button class="s" onclick="tg(${f.id},'feito')">${f.feito?"↩ Pendente":"✔ Concluir"}</button><button class="s" onclick="S.edit=${f.id};render()">✏️</button></div></div>`).join("")+
+ `<button class="g" onclick="addF()">+ Novo farm</button>`}
+function editor(){const f=S.farms.find(x=>x.id==S.edit);
+ return `<div class="card"><h2>Editar farm</h2>
+ <label>Nome</label><input id="e_n" value="${f.nome}"><label>Categoria</label><input id="e_c" value="${f.cat}">
+ <label>Rota (passo a passo)</label><textarea id="e_r">${f.rota}</textarea>
+ <div class="grid"><div><label>Pagamento por ciclo (R$)</label><input id="e_p" type="number" value="${f.pg}"></div><div><label>Tempo do ciclo (min)</label><input id="e_m" type="number" value="${f.min}"></div></div>
+ <label>Custo por ciclo (R$)</label><input id="e_k" type="number" value="${f.custo}"><label>Anotações</label><textarea id="e_a">${f.nota||""}</textarea><br>
+ <div class="row"><button class="g" onclick="svF(${f.id})">Salvar</button><button class="s" onclick="S.edit=null;render()">Voltar</button><button class="r" onclick="delF(${f.id})">Excluir</button></div></div>`}
+function svF(id){const f=S.farms.find(x=>x.id==id);f.nome=$("#e_n").value;f.cat=$("#e_c").value;f.rota=$("#e_r").value;f.pg=+$("#e_p").value;f.min=+$("#e_m").value||1;f.custo=+$("#e_k").value;f.nota=$("#e_a").value;S.edit=null;save();render()}
+function delF(id){if(confirm("Excluir este farm?")){S.farms=S.farms.filter(f=>f.id!=id);S.edit=null;save();render()}}
+function addF(){const id=Date.now();S.farms.push({id,nome:"Novo farm",cat:"Outros",rota:"",pg:0,min:10,custo:0});S.edit=id;save();render()}
+function tg(id,k){const f=S.farms.find(x=>x.id==id);f[k]=!f[k];save();render()}
+function reg(id){const f=S.farms.find(x=>x.id==id);const v=prompt("Valor ganho (R$):",f.pg-f.custo);if(v===null)return;const n=parseFloat(v.replace(",","."));if(isNaN(n))return;S.hist.unshift({id:Date.now(),data:hoje(),farm:f.nome,valor:n});save();render()}
+function calc(){return `<div class="card"><h2>🧮 Calculadora de ganhos</h2><label>Farm</label><select id="c_f" onchange="fillC()">${S.farms.map(f=>`<option value="${f.id}">${f.nome}</option>`).join("")}</select>
+ <div class="grid"><div><label>Ganho por ciclo</label><input id="c_p" type="number" oninput="doC()"></div><div><label>Custo por ciclo</label><input id="c_k" type="number" oninput="doC()"></div>
+ <div><label>Minutos por ciclo</label><input id="c_m" type="number" oninput="doC()"></div><div><label>Horas de farm</label><input id="c_h" type="number" value="1" step="0.5" oninput="doC()"></div></div>
+ <div id="c_out" class="card stat" style="margin-top:12px"></div></div><script>setTimeout(fillC,0)<\/script>`}
+function fillC(){const f=S.farms.find(x=>x.id==$("#c_f").value);if(!f)return;$("#c_p").value=f.pg;$("#c_k").value=f.custo;$("#c_m").value=f.min;doC()}
+function doC(){const p=+$("#c_p").value,k=+$("#c_k").value,m=+$("#c_m").value||1,h=+$("#c_h").value;const ph=(p-k)*60/m,ci=Math.floor(h*60/m);
+ $("#c_out").innerHTML=`<b>${R(ph)}/hora</b><span>Lucro por hora</span><br><b>${ci} ciclos</b><span>em ${h}h</span><br><b>${R(ph*h)}</b><span>Lucro estimado total</span>`}
+function timer(){const t=S.tm,el=t.acc+(t.run?(Date.now()-t.ini)/1000:0);
+ return `<div class="card"><h2>⏱️ Cronômetro de farm</h2><label>Farm</label><select onchange="S.tm.id=+this.value;save()">${S.farms.map(f=>`<option value="${f.id}" ${t.id==f.id?"selected":""}>${f.nome}</option>`).join("")}</select>
+ <div class="big" id="tdisp">${fmt(el)}</div><div class="row">${t.run?`<button class="s" onclick="tmPause()">⏸ Pausar</button>`:`<button class="g" onclick="tmStart()">▶ Iniciar</button>`}<button class="r" onclick="tmReset()">⏹ Zerar</button></div>
+ <p id="tinfo" style="text-align:center;color:var(--mut)"></p><button class="s" onclick="tmFinish()">Finalizar e registrar ganho estimado</button></div>`}
+function curF(){return S.farms.find(f=>f.id==S.tm.id)||S.farms[0]}
+function tmStart(){S.tm.ini=Date.now();S.tm.run=true;if(!S.tm.id)S.tm.id=S.farms[0].id;save();render()}
+function tmPause(){S.tm.acc+=(Date.now()-S.tm.ini)/1000;S.tm.run=false;save();render()}
+function tmReset(){S.tm.acc=0;S.tm.run=false;save();render()}
+function tmFinish(){const f=curF(),sec=S.tm.acc+(S.tm.run?(Date.now()-S.tm.ini)/1000:0),v=lph(f)*sec/3600;if(!f||sec<1)return;
+ const n=prompt("Ganho a registrar (R$) — estimado pelo tempo:",Math.round(v));if(n===null)return;S.hist.unshift({id:Date.now(),data:hoje(),farm:f.nome,valor:parseFloat(n)||0});tmReset()}
+setInterval(()=>{const d=$("#tdisp");if(d){const t=S.tm,el=t.acc+(t.run?(Date.now()-t.ini)/1000:0);d.textContent=fmt(el);const f=curF();const i=$("#tinfo");if(i&&f){i.textContent="Ganho estimado: "+R(lph(f)*el/3600);
+ if(t.run&&f.min>0&&Math.floor(el)>0&&Math.floor(el)%(f.min*60)==0&&navigator.vibrate)navigator.vibrate(300)}}},1000);
+function meta(){const hj=totalDia(hoje()),m=S.meta.valor,p=Math.min(100,hj/(m||1)*100);
+ const best=[...S.farms].sort((a,b)=>lph(b)-lph(a))[0],falta=Math.max(0,m-hj);
+ return `<div class="card"><h2>🎯 Meta diária</h2><label>Valor da meta (R$)</label><input type="number" value="${m}" onchange="S.meta.valor=+this.value;save();render()">
+ <br><div class="bar"><i style="width:${p}%"></i></div><p>${R(hj)} de ${R(m)} (${p.toFixed(0)}%)</p>
+ ${best&&lph(best)>0?`<p class="ok">Faltam ${R(falta)} → ~${(falta/lph(best)).toFixed(1)}h em "${best.nome}".</p>`:"<small>Defina os valores dos farms para estimar o tempo.</small>"}</div>`}
+function hist(){const dias=[...new Set(S.hist.map(h=>h.data))].slice(0,14);
+ return `<div class="card"><h2>📜 Histórico</h2>${dias.map(d=>`<div class="row"><span>${d.split("-").reverse().join("/")}</span><b class="ok" style="text-align:right">${R(totalDia(d))}</b></div>`).join("")||"<small>Sem registros.</small>"}</div>`+
+ S.hist.slice(0,60).map(h=>`<div class="card row"><div>${h.farm}<br><small>${h.data}</small></div><b class="ok" style="text-align:right">${R(h.valor)}</b><button class="s fit" onclick="S.hist=S.hist.filter(x=>x.id!=${h.id});save();render()">🗑</button></div>`).join("")+
+ `<div class="row"><button class="s" onclick="exp()">Exportar backup</button><button class="r" onclick="if(confirm('Apagar histórico?')){S.hist=[];save();render()}">Limpar</button></div>`}
+function exp(){const b=new Blob([JSON.stringify(S)],{type:"application/json"}),a=document.createElement("a");a.href=URL.createObjectURL(b);a.download="riorise-backup.json";a.click()}
+if("serviceWorker" in navigator&&location.protocol.startsWith("http"))navigator.serviceWorker.register("sw.js").catch(()=>{});
+render();
+</script></body></html>
